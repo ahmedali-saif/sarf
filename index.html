@@ -8,7 +8,6 @@
 <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/JsBarcode.all.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js"></script>
 <style>
   :root{--main:#0f766e;--main2:#115e59;--bg:#f1f5f9;--card:#fff;--line:#e2e8f0;--txt:#0f172a;--mut:#64748b;
         --ok:#16a34a;--warn:#d97706;--bad:#dc2626}
@@ -120,8 +119,6 @@
         <input id="code" class="grow" placeholder="امسح الباركود أو اكتبه ثم Enter" autocomplete="off">
         <button class="btn" onclick="lookup()">بحث</button>
         <button class="btn sec" id="camBtn" onclick="toggleCam()">📷 الكاميرا</button>
-        <button class="btn sec" onclick="$('camFile').click()">📸 تصوير الرمز</button>
-        <input type="file" id="camFile" accept="image/*" capture="environment" hidden>
       </div>
       <div id="reader"></div>
       <div class="hint">يعمل مع قارئ الباركود (USB / بلوتوث) مباشرة، أو بكاميرا الجوال.</div>
@@ -570,62 +567,9 @@ function toggleCam() {
   scanner.start({ facingMode: 'environment' }, { fps: 10, qrbox: { width: 260, height: 140 } },
     text => { stopCam(); lookup(text); }, () => {})
     .then(() => { camOn = true; $('camBtn').textContent = '✖ إيقاف'; })
-    .catch(() => { scanner = null; flash('الكاميرا المباشرة غير متاحة هنا — استخدم زر «📸 تصوير الرمز»', false); });
+    .catch(() => { scanner = null; flash('تعذر فتح الكاميرا. تأكد من السماح للموقع باستخدام الكاميرا', false); });
 }
 
-/* قراءة الرمز من صورة ملتقطة بكاميرا الجوال (يعمل داخل Apps Script) */
-$('camFile').addEventListener('change', e => {
-  const file = e.target.files[0]; e.target.value = '';
-  if (!file) return;
-  flash('جارٍ قراءة الرمز…', true);
-  decodeImage(file)
-    .then(text => { if (text) lookup(text.trim()); else throw 0; })
-    .catch(() => flash('لم يُقرأ الرمز. قرّب الكاميرا واجعل الرمز واضحاً ومضاءً ثم صوّر مرة أخرى', false));
-});
-
-/* صور الجوال كبيرة جداً، لذلك نصغّرها ونجرب عدة أحجام وعدة طرق */
-async function decodeImage(file) {
-  const img = await loadImg(file);
-  const W = img.naturalWidth || img.width, H = img.naturalHeight || img.height;
-
-  // ١) القارئ المدمج في المتصفح (أندرويد كروم) — يقرأ QR والباركود
-  if ('BarcodeDetector' in window) {
-    try {
-      const r = await new BarcodeDetector().detect(img);
-      if (r.length) return r[0].rawValue;
-    } catch (e) {}
-  }
-  // ٢) jsQR بعدة مقاسات
-  const cv = document.createElement('canvas'), ctx = cv.getContext('2d', { willReadFrequently: true });
-  for (const max of [800, 1200, 1600, 600, 2000]) {
-    const s = Math.min(1, max / Math.max(W, H));
-    cv.width = Math.round(W * s); cv.height = Math.round(H * s);
-    ctx.drawImage(img, 0, 0, cv.width, cv.height);
-    if (typeof jsQR !== 'undefined') {
-      const d = ctx.getImageData(0, 0, cv.width, cv.height);
-      const q = jsQR(d.data, d.width, d.height, { inversionAttempts: 'attemptBoth' });
-      if (q && q.data) return q.data;
-    }
-  }
-  // ٣) html5-qrcode على صورة مصغّرة (للباركود العادي)
-  if (typeof Html5Qrcode !== 'undefined') {
-    const s = Math.min(1, 1200 / Math.max(W, H));
-    cv.width = Math.round(W * s); cv.height = Math.round(H * s);
-    ctx.drawImage(img, 0, 0, cv.width, cv.height);
-    const blob = await new Promise(r => cv.toBlob(r, 'image/jpeg', 0.92));
-    try { return await new Html5Qrcode('reader').scanFile(new File([blob], 'scan.jpg', { type: 'image/jpeg' }), false); }
-    catch (e) {}
-  }
-  return null;
-}
-
-function loadImg(file) {
-  return new Promise((res, rej) => {
-    const url = URL.createObjectURL(file), img = new Image();
-    img.onload = () => { URL.revokeObjectURL(url); res(img); };
-    img.onerror = rej; img.src = url;
-  });
-}
 function stopCam() {
   if (scanner) scanner.stop().then(() => scanner.clear()).catch(() => {});
   camOn = false; $('camBtn').textContent = '📷 الكاميرا';
