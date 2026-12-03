@@ -266,9 +266,17 @@ let current = null, scanner = null, camOn = false;
 let people = [], selected = new Set(), lastSaved = null;
 
 /* ================= تسجيل الدخول ================= */
+/* ← بريد المسؤولين (نفس القائمة الموجودة في قواعد Firestore) — بحروف صغيرة */
+const ADMIN_EMAILS = ['admin@example.com'];
+let isAdmin = false;
+
 window.onAuth = u => {
   $('loginBox').classList.toggle('hide', !!u);
   $('userEmail').textContent = u ? u.email : '';
+  isAdmin = !!u && ADMIN_EMAILS.includes(String(u.email).toLowerCase());
+  $('tab_admin').classList.toggle('hide', !isAdmin);
+  $('tab_cards').classList.toggle('hide', !isAdmin);
+  showTab('scan');
   if (u) { people = []; $('code').focus(); }
 };
 function login() {
@@ -426,6 +434,7 @@ function flash(text, ok) {
 function esc(s) { return String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
 
 function showTab(t) {
+  if (t !== 'scan' && !isAdmin) t = 'scan';          // غير المدير يرى الصرف فقط
   ['scan','admin','cards'].forEach(x => {
     $(x + 'View').classList.toggle('hide', x !== t);
     $('tab_' + x).classList.toggle('on', x === t);
