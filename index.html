@@ -1,0 +1,636 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>صرف الكميات بالباركود</title>
+<link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800&display=swap" rel="stylesheet">
+<script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/JsBarcode.all.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js"></script>
+<style>
+  :root{--main:#0f766e;--main2:#115e59;--bg:#f1f5f9;--card:#fff;--line:#e2e8f0;--txt:#0f172a;--mut:#64748b;
+        --ok:#16a34a;--warn:#d97706;--bad:#dc2626}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:'Tajawal',sans-serif;background:var(--bg);color:var(--txt)}
+  header{background:var(--main);color:#fff;padding:12px 18px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px}
+  header h1{margin:0;font-size:19px}
+  .tabs{display:flex;gap:6px;flex-wrap:wrap}
+  .tabs button{background:transparent;border:1px solid #ffffff66;color:#fff;padding:6px 14px;border-radius:8px;font:inherit;cursor:pointer}
+  .tabs button.on{background:#fff;color:var(--main);font-weight:700}
+  main{max-width:780px;margin:18px auto;padding:0 12px}
+  main.wide{max-width:1000px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:14px}
+  .card h2{margin:0 0 12px;font-size:16px;color:var(--main2)}
+  .row{display:flex;gap:8px;flex-wrap:wrap;align-items:end}
+  input,select{font:inherit;padding:11px 12px;border:1px solid #cbd5e1;border-radius:10px;width:100%;background:#fff}
+  input:focus{outline:2px solid var(--main);border-color:transparent}
+  .grow{flex:1;min-width:160px}
+  button.btn{font:inherit;font-weight:700;border:0;border-radius:10px;padding:11px 18px;cursor:pointer;background:var(--main);color:#fff;white-space:nowrap}
+  button.btn:disabled{opacity:.5;cursor:not-allowed}
+  button.sec{background:#e2e8f0;color:var(--txt)}
+  #reader{margin-top:10px;border-radius:10px;overflow:hidden}
+  .info{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px 16px;font-size:15px}
+  .info span{color:var(--mut);display:block;font-size:13px}
+  .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:14px 0 10px}
+  .stat{border-radius:12px;padding:10px;text-align:center;background:#f8fafc;border:1px solid var(--line)}
+  .stat b{display:block;font-size:26px;font-weight:800}
+  .stat small{color:var(--mut)}
+  .stat.rem b{color:var(--ok)} .stat.rem.low b{color:var(--warn)} .stat.rem.zero b{color:var(--bad)}
+  .bar{height:10px;background:#e2e8f0;border-radius:99px;overflow:hidden}
+  .bar i{display:block;height:100%;background:var(--main);transition:width .4s}
+  table{width:100%;border-collapse:collapse;font-size:14px}
+  th,td{padding:8px;border-bottom:1px solid var(--line);text-align:right}
+  th{color:var(--mut);font-weight:500}
+  .msg{padding:10px 12px;border-radius:10px;margin-bottom:12px;display:none;font-weight:500}
+  .msg.ok{display:block;background:#dcfce7;color:#166534}
+  .msg.err{display:block;background:#fee2e2;color:#991b1b}
+  .hide{display:none!important}
+  .hint{color:var(--mut);font-size:13px;margin-top:6px}
+  label{font-size:13px;color:var(--mut);display:block;margin-bottom:4px}
+  .saved{display:flex;gap:14px;align-items:center;flex-wrap:wrap;background:#f0fdfa;border:1px dashed var(--main);border-radius:12px;padding:12px;margin-top:12px}
+  .plist{max-height:260px;overflow:auto;border:1px solid var(--line);border-radius:10px;margin-top:12px}
+  .plist label{display:flex;gap:10px;align-items:center;padding:7px 10px;border-bottom:1px solid var(--line);color:var(--txt);font-size:14px;margin:0;cursor:pointer}
+  .plist input{width:auto}
+  .plist small{color:var(--mut);margin-inline-start:auto}
+
+  .login{position:fixed;inset:0;background:var(--bg);display:flex;align-items:center;justify-content:center;z-index:50;padding:16px}
+  .login form{width:100%;max-width:360px}
+  /* ===== البطاقات (مقاس 85.6×54 مم) ===== */
+  #sheet{display:grid;grid-template-columns:repeat(2,85.6mm);gap:6mm;justify-content:center;padding:6mm 0}
+  .idc{width:85.6mm;height:54mm;border:1px solid #94a3b8;border-radius:3mm;background:#fff;overflow:hidden;
+       display:flex;flex-direction:column;break-inside:avoid;page-break-inside:avoid}
+  .idc .top{background:var(--main);color:#fff;font-size:7.5pt;font-weight:700;padding:1.6mm 2mm;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+            -webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .idc .body{flex:1;display:flex;gap:2mm;padding:2mm 3mm;align-items:center}
+  .idc .txt{flex:1;font-size:8pt;line-height:1.45;min-width:0}
+  .idc .txt b{font-size:10.5pt;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .idc .txt span{color:#475569}
+  .idc .code{display:flex;flex-direction:column;align-items:center;justify-content:center}
+  .idc.bar .body{flex-direction:column;gap:1mm}
+  .idc.bar .txt{width:100%;display:grid;grid-template-columns:1fr 1fr;gap:0 3mm}
+  .idc.bar .txt b{grid-column:1/-1}
+  .idc svg{display:block}
+  .idc .qr{width:24mm;height:24mm}
+  .idc .qr svg{width:100%;height:100%}
+  .idc .num{font-size:7.5pt;letter-spacing:.5px;direction:ltr}
+
+  @media print{
+    @page{size:A4;margin:8mm}
+    body{background:#fff}
+    body > *:not(main){display:none!important}
+    main > *:not(#cardsView){display:none!important}
+    #cardsView > *:not(#sheet){display:none!important}
+    main{margin:0;max-width:none;padding:0}
+    #sheet{padding:0;gap:5mm}
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>صرف الكميات بالباركود</h1>
+  <div class="tabs">
+    <button id="tab_scan" class="on" onclick="showTab('scan')">الصرف</button>
+    <button id="tab_admin" onclick="showTab('admin')">تحديد الكميات</button>
+    <button id="tab_cards" onclick="showTab('cards')">طباعة البطاقات</button>
+    <button onclick="logout()" title="تسجيل الخروج">⎋ <span id="userEmail"></span></button>
+  </div>
+</header>
+
+<!-- ===== شاشة تسجيل الدخول ===== -->
+<div id="loginBox" class="login">
+  <form class="card" onsubmit="event.preventDefault(); login()">
+    <h2>تسجيل الدخول</h2>
+    <label>البريد الإلكتروني</label><input id="lEmail" type="email" autocomplete="username" required>
+    <label style="margin-top:8px">كلمة المرور</label><input id="lPass" type="password" autocomplete="current-password" required>
+    <button class="btn" id="lBtn" style="width:100%;margin-top:14px">دخول</button>
+    <div id="lMsg" class="hint" style="color:#991b1b"></div>
+  </form>
+</div>
+
+<main id="main">
+  <div id="msg" class="msg"></div>
+
+  <!-- ===== تبويب الصرف ===== -->
+  <section id="scanView">
+    <div class="card">
+      <h2>مسح الباركود</h2>
+      <div class="row">
+        <input id="code" class="grow" placeholder="امسح الباركود أو اكتبه ثم Enter" autocomplete="off">
+        <button class="btn" onclick="lookup()">بحث</button>
+        <button class="btn sec" id="camBtn" onclick="toggleCam()">📷 الكاميرا</button>
+        <button class="btn sec" onclick="$('camFile').click()">📸 تصوير الرمز</button>
+        <input type="file" id="camFile" accept="image/*" capture="environment" hidden>
+      </div>
+      <div id="reader"></div>
+      <div class="hint">يعمل مع قارئ الباركود (USB / بلوتوث) مباشرة، أو بكاميرا الجوال.</div>
+    </div>
+
+    <div id="personCard" class="card hide">
+      <h2>بيانات الشخص</h2>
+      <div class="info">
+        <div><span>الاسم</span><b id="pName"></b></div>
+        <div><span>الباركود</span><b id="pCode"></b></div>
+        <div><span>الهاتف</span><b id="pPhone"></b></div>
+        <div><span>الولاية / الجهة</span><b id="pArea"></b></div>
+        <div><span>الصنف</span><b id="pItem"></b></div>
+        <div><span>آخر استلام</span><b id="pLast"></b></div>
+      </div>
+      <div class="stats">
+        <div class="stat"><b id="sQuota">0</b><small>المخصص</small></div>
+        <div class="stat"><b id="sRec">0</b><small>المستلم</small></div>
+        <div class="stat rem" id="remBox"><b id="sRem">0</b><small>المتبقي</small></div>
+      </div>
+      <div class="bar"><i id="barFill" style="width:0"></i></div>
+
+      <h2 style="margin-top:18px">تسجيل الكمية المستلمة</h2>
+      <div class="row">
+        <input id="qty" type="number" min="1" step="any" class="grow" placeholder="الكمية المستلمة">
+        <input id="by" class="grow" placeholder="اسم الموظف / المستلم">
+      </div>
+      <div class="row" style="margin-top:8px">
+        <input id="note" class="grow" placeholder="ملاحظات (اختياري)">
+        <button class="btn" id="recBtn" onclick="doReceive()">خصم وتسجيل</button>
+      </div>
+    </div>
+
+    <div id="logCard" class="card hide">
+      <h2>آخر عمليات الصرف</h2>
+      <table><thead><tr><th>التاريخ</th><th>الكمية</th><th>المتبقي</th><th>الموظف</th><th>ملاحظات</th></tr></thead>
+      <tbody id="logBody"></tbody></table>
+    </div>
+  </section>
+
+  <!-- ===== تبويب تحديد الكميات ===== -->
+  <section id="adminView" class="hide">
+    <div class="card">
+      <h2>إضافة شخص / تحديد الكمية المخصصة</h2>
+      <div class="row">
+        <div class="grow"><label>الباركود (اتركه فارغاً لتوليد باركود جديد تلقائياً)</label><input id="aCode" placeholder="يُولَّد تلقائياً"></div>
+        <div class="grow"><label>الاسم (مطلوب للشخص الجديد)</label><input id="aName"></div>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <div class="grow"><label>الهاتف</label><input id="aPhone" inputmode="tel"></div>
+        <div class="grow"><label>الولاية / الجهة</label><input id="aArea"></div>
+        <div class="grow"><label>الصنف</label><input id="aItem"></div>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <div class="grow"><label>الكمية *</label><input id="aQuota" type="number" min="0" step="any"></div>
+        <div class="grow"><label>طريقة التحديد</label>
+          <select id="aMode"><option value="set">استبدال المخصص الحالي</option>
+                             <option value="add">إضافة على المخصص الحالي</option></select></div>
+      </div>
+      <div style="margin-top:12px"><button class="btn" id="saveBtn" onclick="saveQuota()">حفظ</button></div>
+      <div class="hint">إذا كان الباركود موجوداً تُحدَّث بياناته، وإذا تركته فارغاً يُضاف شخص جديد بباركود متسلسل.</div>
+
+      <div id="savedBox" class="saved hide">
+        <div id="savedQR" style="width:110px;height:110px;background:#fff;padding:6px;border-radius:8px"></div>
+        <div style="flex:1">
+          <b id="savedName"></b>
+          <div class="hint">تم الحفظ. الباركود: <b id="savedCode" style="direction:ltr;display:inline-block"></b></div>
+        </div>
+        <button class="btn" onclick="printOne()">🖨 طباعة بطاقته</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== تبويب طباعة البطاقات ===== -->
+  <section id="cardsView" class="hide">
+    <div class="card">
+      <h2>طباعة بطاقات الباركود</h2>
+      <div class="row">
+        <div class="grow"><label>عنوان البطاقة</label><input id="cTitle" value="المديرية العامة للثروة الزراعية والسمكية وموارد المياه بشمال الباطنة"></div>
+        <div style="width:170px"><label>نوع الرمز</label>
+          <select id="cType"><option value="qr" selected>رمز QR</option><option value="bar">باركود (CODE128)</option></select></div>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <div style="width:200px"><label>تصفية بالولاية / الجهة</label><select id="cArea"><option value="">الكل</option></select></div>
+        <div class="grow"><label>بحث بالاسم أو الباركود</label><input id="cQ"></div>
+      </div>
+      <div class="row" style="margin-top:10px;align-items:center">
+        <button class="btn sec" onclick="selectAll(true)">تحديد الكل</button>
+        <button class="btn sec" onclick="selectAll(false)">إلغاء التحديد</button>
+        <label style="display:flex;gap:6px;align-items:center;margin:0;color:var(--txt)">
+          <input type="checkbox" id="cShowQuota" checked style="width:auto"> إظهار الكمية المخصصة</label>
+        <span style="flex:1"></span>
+        <button class="btn sec" onclick="exportCSV()">⬇ تنزيل Excel</button>
+        <button class="btn" onclick="window.print()">🖨 طباعة</button>
+      </div>
+      <div class="plist" id="cList">جارٍ التحميل…</div>
+      <div class="hint" id="cCount"></div>
+    </div>
+    <div id="sheet"></div>
+  </section>
+</main>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut }
+  from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import { getFirestore, doc, getDoc, getDocs, collection, query, orderBy, limit, runTransaction }
+  from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+/* ===== الصق هنا إعدادات مشروعك من Firebase ===== */
+const firebaseConfig = {
+  apiKey: "ضع_هنا",
+  authDomain: "ضع_هنا",
+  projectId: "ضع_هنا",
+  storageBucket: "ضع_هنا",
+  messagingSenderId: "ضع_هنا",
+  appId: "ضع_هنا"
+};
+/* ================================================ */
+
+if (firebaseConfig.apiKey === 'ضع_هنا') {
+  document.getElementById('lMsg').textContent = 'لم تُضبط إعدادات Firebase في الملف (firebaseConfig)';
+} else {
+  const app = initializeApp(firebaseConfig);
+  const auth = getAuth(app), db = getFirestore(app);
+  window.fb = { auth, db, doc, getDoc, getDocs, collection, query, orderBy, limit, runTransaction,
+                signInWithEmailAndPassword, signOut };
+  onAuthStateChanged(auth, u => window.onAuth(u));
+}
+</script>
+
+<script>
+
+const $ = id => document.getElementById(id);
+let current = null, scanner = null, camOn = false;
+let people = [], selected = new Set(), lastSaved = null;
+
+/* ================= تسجيل الدخول ================= */
+window.onAuth = u => {
+  $('loginBox').classList.toggle('hide', !!u);
+  $('userEmail').textContent = u ? u.email : '';
+  if (u) { people = []; $('code').focus(); }
+};
+function login() {
+  if (!window.fb) return;
+  $('lBtn').disabled = true; $('lMsg').textContent = '';
+  fb.signInWithEmailAndPassword(fb.auth, $('lEmail').value.trim(), $('lPass').value)
+    .catch(() => $('lMsg').textContent = 'البريد أو كلمة المرور غير صحيحة')
+    .finally(() => $('lBtn').disabled = false);
+}
+function logout() { if (window.fb && confirm('تسجيل الخروج؟')) fb.signOut(fb.auth); }
+
+/* ================= قاعدة البيانات (Firestore) =================
+   people/{الباركود}        : name, phone, area, item, quota, received, remain, last
+   people/{الباركود}/log/{} : date, ts, qty, remain, by, note, user
+   meta/counter             : last  (آخر باركود مولَّد)                         */
+function api(action, p) {
+  p = p || {};
+  if (!window.fb) return Promise.reject('لم يتم الاتصال بقاعدة البيانات');
+  const run = action === 'get' ? fbGet(String(p.code).trim())
+            : action === 'receive' ? fbReceive(String(p.code).trim(), p.qty, p.by, p.note)
+            : action === 'quota' ? fbSetQuota(p) : fbList();
+  return run.catch(e => ({ ok:false, msg: e && e.code === 'permission-denied'
+                          ? 'ليس لديك صلاحية لهذا الإجراء' : (e && e.message) || String(e) }));
+}
+
+function nowStr() {
+  const f = new Intl.DateTimeFormat('en-CA', { timeZone:'Asia/Muscat', year:'numeric', month:'2-digit',
+              day:'2-digit', hour:'2-digit', minute:'2-digit', hour12:false }).formatToParts(new Date());
+  const g = t => f.find(x => x.type === t).value;
+  return `${g('year')}-${g('month')}-${g('day')} ${g('hour')}:${g('minute')}`;
+}
+function toPerson(code, d) {
+  return { code, name:d.name || '', phone:d.phone || '', area:d.area || '', item:d.item || '',
+           quota:+d.quota || 0, received:+d.received || 0, remain:+d.remain || 0, last:d.last || '' };
+}
+const badCode = c => !c || c.includes('/');
+
+async function fbGet(code) {
+  if (badCode(code)) return { ok:false, notFound:true, msg:'باركود غير صالح' };
+  const s = await fb.getDoc(fb.doc(fb.db, 'people', code));
+  if (!s.exists()) return { ok:false, notFound:true, msg:'لا يوجد شخص مسجل بهذا الباركود: ' + code };
+  const ls = await fb.getDocs(fb.query(fb.collection(fb.db, 'people', code, 'log'), fb.orderBy('ts', 'desc'), fb.limit(10)));
+  return { ok:true, person: toPerson(code, s.data()), log: ls.docs.map(x => x.data()) };
+}
+
+async function fbReceive(code, qty, by, note) {
+  qty = Number(qty);
+  if (!(qty > 0)) return { ok:false, msg:'أدخل كمية صحيحة أكبر من صفر' };
+  const ref = fb.doc(fb.db, 'people', code);
+  const err = await fb.runTransaction(fb.db, async tx => {      // المعاملة تمنع الخصم المزدوج
+    const s = await tx.get(ref);
+    if (!s.exists()) return 'الباركود غير مسجل';
+    const d = s.data(), quota = +d.quota || 0, rec = +d.received || 0, remain = quota - rec;
+    if (remain <= 0) return 'تم استلام الكمية المخصصة بالكامل، لا يوجد رصيد متبقٍ';
+    if (qty > remain) return `الكمية المطلوبة (${qty}) أكبر من المتبقي (${remain})`;
+    const t = nowStr(), newRec = rec + qty;
+    tx.update(ref, { received:newRec, remain:quota - newRec, last:t });
+    tx.set(fb.doc(fb.collection(fb.db, 'people', code, 'log')),
+           { date:t, ts:Date.now(), qty, remain:quota - newRec, by:by || '', note:note || '',
+             user: fb.auth.currentUser.email });
+    return null;
+  });
+  if (err) return { ok:false, msg:err };
+  const r = await fbGet(code); r.msg = 'تم صرف ' + qty + ' بنجاح'; return r;
+}
+
+async function fbSetQuota(p) {
+  const quota = Number(p.quota), given = String(p.code || '').trim();
+  if (!(quota >= 0)) return { ok:false, msg:'أدخل كمية مخصصة صحيحة' };
+  if (!given && !p.name) return { ok:false, msg:'أدخل الباركود، أو الاسم لتوليد باركود جديد' };
+  if (given && badCode(given)) return { ok:false, msg:'الباركود لا يجوز أن يحتوي على /' };
+  let code = given;
+  const err = await fb.runTransaction(fb.db, async tx => {
+    let cref = null; code = given;
+    if (!code) {                                        // توليد باركود متسلسل
+      cref = fb.doc(fb.db, 'meta', 'counter');
+      const c = await tx.get(cref);
+      code = String((c.exists() ? +c.data().last : 10000000) + 1);
+    }
+    const ref = fb.doc(fb.db, 'people', code), s = await tx.get(ref);
+    if (!s.exists()) {
+      if (!p.name) return 'شخص جديد: أدخل الاسم';
+      tx.set(ref, { name:p.name, phone:p.phone || '', area:p.area || '', item:p.item || '',
+                    quota, received:0, remain:quota, last:'' });
+    } else {
+      if (cref) return 'تعارض في الباركود المولَّد، أعد المحاولة';
+      const d = s.data(), rec = +d.received || 0;
+      const nq = p.mode === 'add' ? (+d.quota || 0) + quota : quota;
+      if (nq < rec) return `المخصص الجديد أقل من المستلم فعلياً (${rec})`;
+      const u = { quota:nq, remain:nq - rec };
+      ['name','phone','area','item'].forEach(k => { if (p[k]) u[k] = p[k]; });
+      tx.update(ref, u);
+    }
+    if (cref) tx.set(cref, { last: +code });
+    return null;
+  });
+  if (err) return { ok:false, msg:err };
+  const r = await fbGet(code); r.msg = 'تم حفظ الكمية المخصصة'; return r;
+}
+
+async function fbList() {
+  const s = await fb.getDocs(fb.collection(fb.db, 'people'));
+  return { ok:true, people: s.docs.map(x => toPerson(x.id, x.data())).sort((a, b) => a.code.localeCompare(b.code)) };
+}
+
+/* تنزيل البيانات كملف يفتح في Excel */
+function exportCSV() {
+  const rows = [['الباركود','الاسم','الهاتف','الولاية / الجهة','الصنف','الكمية المخصصة','الكمية المستلمة','الكمية المتبقية','آخر استلام']]
+    .concat(filtered().map(p => [p.code, p.name, p.phone, p.area, p.item, p.quota, p.received, p.remain, p.last]));
+  const csv = rows.map(r => r.map(v => '"' + String(v ?? '').replace(/"/g, '""') + '"').join(',')).join('\r\n');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob(['\ufeff' + csv], { type:'text/csv;charset=utf-8' }));
+  a.download = 'الأشخاص_' + nowStr().slice(0, 10) + '.csv';
+  a.click();
+}
+
+function flash(text, ok) {
+  const m = $('msg'); m.textContent = text; m.className = 'msg ' + (ok ? 'ok' : 'err');
+  clearTimeout(flash.t); flash.t = setTimeout(() => m.className = 'msg', 5000);
+}
+function esc(s) { return String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+
+function showTab(t) {
+  ['scan','admin','cards'].forEach(x => {
+    $(x + 'View').classList.toggle('hide', x !== t);
+    $('tab_' + x).classList.toggle('on', x === t);
+  });
+  $('main').classList.toggle('wide', t === 'cards');
+  if (t !== 'scan' && camOn) stopCam();
+  if (t === 'admin' && current && !$('aCode').value) $('aCode').value = current.code;
+  if (t === 'scan') $('code').focus();
+  if (t === 'cards') loadPeople();
+}
+
+/* ================= الصرف ================= */
+$('code').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); lookup(); } });
+$('qty').addEventListener('keydown', e => { if (e.key === 'Enter') doReceive(); });
+
+function lookup(code) {
+  code = (code || $('code').value).trim();
+  if (!code) return;
+  $('code').value = code;
+  api('get', { code }).then(render).catch(e => flash('خطأ في الاتصال: ' + e, false));
+}
+
+function render(res) {
+  if (!res.ok) {
+    current = null; $('personCard').classList.add('hide'); $('logCard').classList.add('hide');
+    flash(res.msg, false);
+    if (res.notFound) $('aCode').value = $('code').value;
+    $('code').select(); return;
+  }
+  const p = current = res.person;
+  $('pName').textContent = p.name; $('pCode').textContent = p.code;
+  $('pPhone').textContent = p.phone || '—'; $('pArea').textContent = p.area || '—';
+  $('pItem').textContent = p.item || '—'; $('pLast').textContent = p.last || '—';
+  $('sQuota').textContent = p.quota; $('sRec').textContent = p.received; $('sRem').textContent = p.remain;
+  const pct = p.quota ? Math.min(100, p.received / p.quota * 100) : 0;
+  $('barFill').style.width = pct + '%';
+  $('remBox').className = 'stat rem' + (p.remain <= 0 ? ' zero' : pct >= 80 ? ' low' : '');
+  $('qty').max = p.remain; $('recBtn').disabled = p.remain <= 0;
+  $('personCard').classList.remove('hide');
+
+  $('logBody').innerHTML = (res.log || []).map(l =>
+    `<tr><td>${esc(l.date)}</td><td>${esc(l.qty)}</td><td>${esc(l.remain)}</td><td>${esc(l.by)}</td><td>${esc(l.note)}</td></tr>`
+  ).join('') || '<tr><td colspan="5" style="color:#64748b">لا توجد عمليات سابقة</td></tr>';
+  $('logCard').classList.remove('hide');
+
+  if (res.msg) flash(res.msg, true);
+  if (p.remain <= 0) flash('تم استلام الكمية المخصصة بالكامل', false);
+  else if (!$('scanView').classList.contains('hide')) $('qty').focus();
+}
+
+function doReceive() {
+  if (!current) return;
+  const qty = Number($('qty').value);
+  if (!(qty > 0)) return flash('أدخل كمية صحيحة', false);
+  if (qty > current.remain) return flash(`الكمية أكبر من المتبقي (${current.remain})`, false);
+  if (!confirm(`تأكيد صرف ${qty} لـ ${current.name}؟`)) return;
+  $('recBtn').disabled = true;
+  api('receive', { code: current.code, qty, by: $('by').value, note: $('note').value })
+    .then(res => { render(res); if (res.ok) { $('qty').value = ''; $('note').value = ''; $('code').value = ''; $('code').focus(); } })
+    .catch(e => flash('خطأ: ' + e, false))
+    .finally(() => { $('recBtn').disabled = !current || current.remain <= 0; });
+}
+
+/* ================= تحديد الكميات + توليد الباركود ================= */
+function saveQuota() {
+  const p = { code: $('aCode').value.trim(), name: $('aName').value.trim(), phone: $('aPhone').value.trim(),
+              area: $('aArea').value.trim(), item: $('aItem').value.trim(), quota: $('aQuota').value,
+              mode: $('aMode').value };
+  if (p.quota === '') return flash('أدخل الكمية', false);
+  if (!p.code && !p.name) return flash('أدخل الاسم لتوليد باركود جديد، أو أدخل باركوداً موجوداً', false);
+  $('saveBtn').disabled = true;
+  api('quota', p).then(res => {
+    if (!res.ok) return flash(res.msg, false);
+    lastSaved = res.person; current = res.person;
+    flash(res.msg + ' — الباركود: ' + res.person.code, true);
+    $('savedName').textContent = res.person.name;
+    $('savedCode').textContent = res.person.code;
+    const qr = qrcode(0, 'M'); qr.addData(res.person.code); qr.make();
+    $('savedQR').innerHTML = qr.createSvgTag({ cellSize: 3, margin: 0, scalable: true });
+    $('savedBox').classList.remove('hide');
+    ['aCode','aName','aPhone','aArea','aItem','aQuota'].forEach(i => $(i).value = '');
+    people = [];   // لإعادة تحميل قائمة البطاقات
+  }).catch(e => flash('خطأ: ' + e, false)).finally(() => $('saveBtn').disabled = false);
+}
+
+function printOne() {
+  if (!lastSaved) return;
+  showTab('cards');
+  loadPeople(true).then(() => {
+    selected = new Set([lastSaved.code]);
+    $('cArea').value = ''; $('cQ').value = '';
+    refreshCards();
+    setTimeout(() => window.print(), 400);
+  });
+}
+
+/* ================= طباعة البطاقات ================= */
+function loadPeople(force) {
+  if (people.length && !force) { refreshCards(); return Promise.resolve(); }
+  $('cList').textContent = 'جارٍ التحميل…';
+  return api('list').then(res => {
+    const first = !people.length && !selected.size;
+    if (!res.ok) { $('cList').textContent = res.msg; return; }
+    people = res.people || [];
+    if (first) people.forEach(p => selected.add(p.code));
+    const areaSel = $('cArea'), keep = areaSel.value;
+    areaSel.innerHTML = '<option value="">الكل</option>' +
+      [...new Set(people.map(p => p.area).filter(Boolean))].sort().map(a => `<option>${esc(a)}</option>`).join('');
+    areaSel.value = keep;
+    refreshCards();
+  }).catch(e => $('cList').textContent = 'تعذر تحميل البيانات: ' + e);
+}
+
+function filtered() {
+  const a = $('cArea').value, q = $('cQ').value.trim().toLowerCase();
+  return people.filter(p => (!a || p.area === a) &&
+    (!q || String(p.name).toLowerCase().includes(q) || p.code.toLowerCase().includes(q)));
+}
+
+function refreshCards() {
+  const f = filtered();
+  $('cList').innerHTML = f.map(p =>
+    `<label><input type="checkbox" data-c="${esc(p.code)}" ${selected.has(p.code) ? 'checked' : ''}>
+       ${esc(p.name)} <small>${esc(p.code)}${p.area ? ' — ' + esc(p.area) : ''}</small></label>`
+  ).join('') || '<div style="padding:10px;color:#64748b">لا توجد نتائج</div>';
+  renderCards();
+}
+
+$('cList').addEventListener('change', e => {
+  const c = e.target.dataset.c; if (!c) return;
+  e.target.checked ? selected.add(c) : selected.delete(c);
+  renderCards();
+});
+['cArea','cQ'].forEach(id => $(id).addEventListener('input', refreshCards));
+['cType','cTitle','cShowQuota'].forEach(id => $(id).addEventListener('input', renderCards));
+
+function selectAll(on) {
+  filtered().forEach(p => on ? selected.add(p.code) : selected.delete(p.code));
+  refreshCards();
+}
+
+function renderCards() {
+  const list = filtered().filter(p => selected.has(p.code));
+  const type = $('cType').value, title = esc($('cTitle').value), sq = $('cShowQuota').checked;
+  $('cCount').textContent = `البطاقات المحددة: ${list.length}  (حوالي ${Math.ceil(list.length / 10)} صفحة A4)`;
+
+  $('sheet').innerHTML = list.map((p, i) => `
+    <div class="idc ${type}">
+      <div class="top">${title}</div>
+      <div class="body">
+        <div class="txt">
+          <b>${esc(p.name)}</b>
+          ${p.area ? `<div><span>الولاية:</span> ${esc(p.area)}</div>` : ''}
+          ${p.phone ? `<div><span>الهاتف:</span> ${esc(p.phone)}</div>` : ''}
+          ${p.item ? `<div><span>الصنف:</span> ${esc(p.item)}</div>` : ''}
+          ${sq ? `<div><span>الكمية المخصصة:</span> ${esc(p.quota)}</div>` : ''}
+        </div>
+        <div class="code">
+          ${type === 'qr' ? `<div class="qr" id="cq${i}"></div><div class="num">${esc(p.code)}</div>`
+                          : `<svg id="cb${i}"></svg>`}
+        </div>
+      </div>
+    </div>`).join('');
+
+  list.forEach((p, i) => {
+    if (type === 'qr') {
+      const qr = qrcode(0, 'M'); qr.addData(p.code); qr.make();
+      $('cq' + i).innerHTML = qr.createSvgTag({ cellSize: 2, margin: 0, scalable: true });
+    } else {
+      try { JsBarcode('#cb' + i, p.code, { format:'CODE128', height:38, width:1.6, fontSize:12, margin:0 }); }
+      catch (e) { $('cb' + i).outerHTML = '<div class="num">باركود غير صالح</div>'; }
+    }
+  });
+}
+
+/* ================= الكاميرا ================= */
+function toggleCam() {
+  if (camOn) return stopCam();
+  if (typeof Html5Qrcode === 'undefined') return flash('تعذر تحميل مكتبة الكاميرا', false);
+  scanner = new Html5Qrcode('reader');
+  scanner.start({ facingMode: 'environment' }, { fps: 10, qrbox: { width: 260, height: 140 } },
+    text => { stopCam(); lookup(text); }, () => {})
+    .then(() => { camOn = true; $('camBtn').textContent = '✖ إيقاف'; })
+    .catch(() => { scanner = null; flash('الكاميرا المباشرة غير متاحة هنا — استخدم زر «📸 تصوير الرمز»', false); });
+}
+
+/* قراءة الرمز من صورة ملتقطة بكاميرا الجوال (يعمل داخل Apps Script) */
+$('camFile').addEventListener('change', e => {
+  const file = e.target.files[0]; e.target.value = '';
+  if (!file) return;
+  flash('جارٍ قراءة الرمز…', true);
+  decodeImage(file)
+    .then(text => { if (text) lookup(text.trim()); else throw 0; })
+    .catch(() => flash('لم يُقرأ الرمز. قرّب الكاميرا واجعل الرمز واضحاً ومضاءً ثم صوّر مرة أخرى', false));
+});
+
+/* صور الجوال كبيرة جداً، لذلك نصغّرها ونجرب عدة أحجام وعدة طرق */
+async function decodeImage(file) {
+  const img = await loadImg(file);
+  const W = img.naturalWidth || img.width, H = img.naturalHeight || img.height;
+
+  // ١) القارئ المدمج في المتصفح (أندرويد كروم) — يقرأ QR والباركود
+  if ('BarcodeDetector' in window) {
+    try {
+      const r = await new BarcodeDetector().detect(img);
+      if (r.length) return r[0].rawValue;
+    } catch (e) {}
+  }
+  // ٢) jsQR بعدة مقاسات
+  const cv = document.createElement('canvas'), ctx = cv.getContext('2d', { willReadFrequently: true });
+  for (const max of [800, 1200, 1600, 600, 2000]) {
+    const s = Math.min(1, max / Math.max(W, H));
+    cv.width = Math.round(W * s); cv.height = Math.round(H * s);
+    ctx.drawImage(img, 0, 0, cv.width, cv.height);
+    if (typeof jsQR !== 'undefined') {
+      const d = ctx.getImageData(0, 0, cv.width, cv.height);
+      const q = jsQR(d.data, d.width, d.height, { inversionAttempts: 'attemptBoth' });
+      if (q && q.data) return q.data;
+    }
+  }
+  // ٣) html5-qrcode على صورة مصغّرة (للباركود العادي)
+  if (typeof Html5Qrcode !== 'undefined') {
+    const s = Math.min(1, 1200 / Math.max(W, H));
+    cv.width = Math.round(W * s); cv.height = Math.round(H * s);
+    ctx.drawImage(img, 0, 0, cv.width, cv.height);
+    const blob = await new Promise(r => cv.toBlob(r, 'image/jpeg', 0.92));
+    try { return await new Html5Qrcode('reader').scanFile(new File([blob], 'scan.jpg', { type: 'image/jpeg' }), false); }
+    catch (e) {}
+  }
+  return null;
+}
+
+function loadImg(file) {
+  return new Promise((res, rej) => {
+    const url = URL.createObjectURL(file), img = new Image();
+    img.onload = () => { URL.revokeObjectURL(url); res(img); };
+    img.onerror = rej; img.src = url;
+  });
+}
+function stopCam() {
+  if (scanner) scanner.stop().then(() => scanner.clear()).catch(() => {});
+  camOn = false; $('camBtn').textContent = '📷 الكاميرا';
+}
+
+$('code').focus();
+</script>
+</body>
+</html>
