@@ -79,6 +79,25 @@
   .idc .qr svg{width:100%;height:100%}
   .idc .num{font-size:7.5pt;letter-spacing:.5px;direction:ltr}
 
+  /* ===== النافذة المنبثقة ===== */
+  .modal{position:fixed;inset:0;z-index:100;display:flex;align-items:center;justify-content:center;padding:16px;
+         background:rgba(15,23,42,.45);backdrop-filter:blur(3px);opacity:0;pointer-events:none;transition:opacity .18s}
+  .modal.show{opacity:1;pointer-events:auto}
+  .modal .box{background:#fff;border-radius:18px;width:100%;max-width:380px;padding:24px 22px 18px;text-align:center;
+              box-shadow:0 20px 50px rgba(0,0,0,.25);transform:scale(.92) translateY(10px);transition:transform .18s}
+  .modal.show .box{transform:none}
+  .modal .ico{width:62px;height:62px;border-radius:50%;margin:0 auto 12px;display:flex;align-items:center;justify-content:center;
+              font-size:30px;background:#ccfbf1;color:var(--main)}
+  .modal.danger .ico{background:#fee2e2;color:var(--bad)}
+  .modal.warn .ico{background:#fef3c7;color:var(--warn)}
+  .modal h3{margin:0 0 6px;font-size:19px}
+  .modal p{margin:0 0 18px;color:var(--mut);font-size:15px;line-height:1.7}
+  .modal p b{color:var(--txt)}
+  .modal .acts{display:flex;gap:8px}
+  .modal .acts button{flex:1}
+  .modal.danger #mOk{background:var(--bad)}
+  .modal.warn #mOk{background:var(--warn)}
+
   @media print{
     @page{size:A4;margin:8mm}
     body{background:#fff}
@@ -267,7 +286,7 @@ let people = [], selected = new Set(), lastSaved = null;
 
 /* ================= تسجيل الدخول ================= */
 /* ← بريد المسؤولين (نفس القائمة الموجودة في قواعد Firestore) — بحروف صغيرة */
-const ADMIN_EMAILS = ['sohar.maf@gmail.com'];
+const ADMIN_EMAILS = ['admin@example.com'];
 let isAdmin = false;
 
 window.onAuth = u => {
@@ -287,7 +306,37 @@ function login() {
     .catch(() => $('lMsg').textContent = 'البريد أو كلمة المرور غير صحيحة')
     .finally(() => $('lBtn').disabled = false);
 }
-function logout() { if (window.fb && confirm('تسجيل الخروج؟')) fb.signOut(fb.auth); }
+async function logout() {
+  if (!window.fb) return;
+  if (await ask({ title:'تسجيل الخروج', text:'هل تريد تسجيل الخروج من النظام؟', icon:'⎋', type:'warn', ok:'خروج' }))
+    fb.signOut(fb.auth);
+}
+
+/* نافذة تأكيد منبثقة — ترجع true عند التأكيد
+   type: '' (عادي) | 'warn' (تنبيه) | 'danger' (خطر)                         */
+function ask({ title, text, icon = '✓', type = '', ok = 'تأكيد', cancel = 'إلغاء' }) {
+  return new Promise(resolve => {
+    const m = $('modal');
+    m.className = 'modal ' + type;
+    $('mIco').textContent = icon; $('mTitle').textContent = title; $('mText').innerHTML = text;
+    $('mOk').textContent = ok; $('mCancel').textContent = cancel;
+    const done = v => {
+      m.classList.remove('show');
+      $('mOk').onclick = $('mCancel').onclick = m.onclick = document.onkeydown = null;
+      resolve(v);
+    };
+    $('mOk').onclick = () => done(true);
+    $('mCancel').onclick = () => done(false);
+    m.onclick = e => { if (e.target === m) done(false); };           // الضغط خارج النافذة = إلغاء
+    // نؤخر ربط لوحة المفاتيح حتى لا يؤكِّد نفسُ ضغط Enter الذي فتح النافذة
+    document.activeElement && document.activeElement.blur();
+    setTimeout(() => {
+      document.onkeydown = e => { if (e.key === 'Escape') done(false); if (e.key === 'Enter') { e.preventDefault(); done(true); } };
+      $('mOk').focus();
+    }, 250);
+    requestAnimationFrame(() => m.classList.add('show'));
+  });
+}
 
 /* ================= قاعدة البيانات (Firestore) =================
    people/{الباركود}        : name, phone, area, item, quota, received, remain, last
@@ -486,12 +535,13 @@ function render(res) {
   else if (!$('scanView').classList.contains('hide')) $('qty').focus();
 }
 
-function doReceive() {
+async function doReceive() {
   if (!current) return;
   const qty = Number($('qty').value);
   if (!(qty > 0)) return flash('أدخل كمية صحيحة', false);
   if (qty > current.remain) return flash(`الكمية أكبر من المتبقي (${current.remain})`, false);
-  if (!confirm(`تأكيد صرف ${qty} لـ ${current.name}؟`)) return;
+  if (!(await ask({ title:'تأكيد الصرف', icon:'📦', ok:'صرف',
+        text:`صرف <b>${esc(qty)}</b> لـ <b>${esc(current.name)}</b><br>المتبقي بعد الصرف: <b>${esc(current.remain - qty)}</b>` }))) return;
   $('recBtn').disabled = true;
   api('receive', { code: current.code, qty, by: $('by').value, note: $('note').value })
     .then(res => { render(res); if (res.ok) { $('qty').value = ''; $('note').value = ''; $('code').value = ''; $('code').focus(); } })
@@ -573,9 +623,10 @@ function updatePerson() {
     .finally(() => { $('btnUpd').disabled = !editCode; });
 }
 
-function deletePerson() {
+async function deletePerson() {
   if (!editCode) return;
-  if (!confirm(`حذف «${$('aName').value}» (${editCode}) نهائياً؟`)) return;
+  if (!(await ask({ title:'حذف نهائي', icon:'🗑', type:'danger', ok:'نعم، احذف',
+        text:`سيتم حذف <b>${esc($('aName').value)}</b> (${esc(editCode)}) نهائياً.<br>لا يمكن التراجع عن هذا الإجراء.` }))) return;
   const code = editCode;
   $('btnDel').disabled = true;
   api('delete', { code }).then(res => {
@@ -697,5 +748,17 @@ function stopCam() {
 
 $('code').focus();
 </script>
+<!-- ===== النافذة المنبثقة ===== -->
+<div id="modal" class="modal" role="dialog" aria-modal="true">
+  <div class="box">
+    <div class="ico" id="mIco">✓</div>
+    <h3 id="mTitle"></h3>
+    <p id="mText"></p>
+    <div class="acts">
+      <button class="btn" id="mOk">تأكيد</button>
+      <button class="btn sec" id="mCancel">إلغاء</button>
+    </div>
+  </div>
+</div>
 </body>
 </html>
