@@ -273,7 +273,8 @@ let isAdmin = false;
 window.onAuth = u => {
   $('loginBox').classList.toggle('hide', !!u);
   $('userEmail').textContent = u ? u.email : '';
-  isAdmin = !!u && ADMIN_EMAILS.includes(String(u.email).toLowerCase());
+  const norm = e => String(e || '').trim().toLowerCase();
+  isAdmin = !!u && ADMIN_EMAILS.map(norm).includes(norm(u.email));
   $('tab_admin').classList.toggle('hide', !isAdmin);
   $('tab_cards').classList.toggle('hide', !isAdmin);
   showTab('scan');
