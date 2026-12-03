@@ -29,6 +29,10 @@
   button.btn{font:inherit;font-weight:700;border:0;border-radius:10px;padding:11px 18px;cursor:pointer;background:var(--main);color:#fff;white-space:nowrap}
   button.btn:disabled{opacity:.5;cursor:not-allowed}
   button.sec{background:#e2e8f0;color:var(--txt)}
+  button.del{background:var(--bad)}
+  button.upd{background:#2563eb}
+  input[readonly]{background:#f1f5f9;color:var(--mut)}
+  .editing{background:#eff6ff;border:1px solid #bfdbfe;color:#1e40af;border-radius:10px;padding:8px 12px;margin-bottom:12px;font-size:14px}
   #reader{margin-top:10px;border-radius:10px;overflow:hidden}
   .info{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px 16px;font-size:15px}
   .info span{color:var(--mut);display:block;font-size:13px}
@@ -162,24 +166,28 @@
   <!-- ===== تبويب تحديد الكميات ===== -->
   <section id="adminView" class="hide">
     <div class="card">
-      <h2>إضافة شخص / تحديد الكمية المخصصة</h2>
+      <h2>إضافة شخص / تعديل بياناته</h2>
+      <div id="editInfo" class="editing hide"></div>
       <div class="row">
-        <div class="grow"><label>الباركود (اتركه فارغاً لتوليد باركود جديد تلقائياً)</label><input id="aCode" placeholder="يُولَّد تلقائياً"></div>
-        <div class="grow"><label>الاسم (مطلوب للشخص الجديد)</label><input id="aName"></div>
+        <div class="grow"><label>رقم الهاتف (للاستدعاء)</label><input id="aPhone" inputmode="tel" placeholder="اكتب الرقم ثم استدعاء"></div>
+        <button class="btn sec" onclick="findByPhone()">🔍 استدعاء</button>
+        <div class="grow"><label>الباركود (اتركه فارغاً للتوليد التلقائي)</label><input id="aCode" placeholder="يُولَّد تلقائياً"></div>
       </div>
       <div class="row" style="margin-top:8px">
-        <div class="grow"><label>الهاتف</label><input id="aPhone" inputmode="tel"></div>
+        <div class="grow"><label>الاسم *</label><input id="aName"></div>
         <div class="grow"><label>الولاية / الجهة</label><input id="aArea"></div>
         <div class="grow"><label>الصنف</label><input id="aItem"></div>
       </div>
       <div class="row" style="margin-top:8px">
-        <div class="grow"><label>الكمية *</label><input id="aQuota" type="number" min="0" step="any"></div>
-        <div class="grow"><label>طريقة التحديد</label>
-          <select id="aMode"><option value="set">استبدال المخصص الحالي</option>
-                             <option value="add">إضافة على المخصص الحالي</option></select></div>
+        <div class="grow"><label>الكمية المخصصة *</label><input id="aQuota" type="number" min="0" step="any"></div>
       </div>
-      <div style="margin-top:12px"><button class="btn" id="saveBtn" onclick="saveQuota()">حفظ</button></div>
-      <div class="hint">إذا كان الباركود موجوداً تُحدَّث بياناته، وإذا تركته فارغاً يُضاف شخص جديد بباركود متسلسل.</div>
+      <div class="row" style="margin-top:12px">
+        <button class="btn" id="btnSave" onclick="savePerson()">💾 حفظ</button>
+        <button class="btn upd" id="btnUpd" onclick="updatePerson()" disabled>✏️ تحديث</button>
+        <button class="btn del" id="btnDel" onclick="deletePerson()" disabled>🗑 حذف</button>
+        <button class="btn sec" onclick="clearForm()">🧹 تفريغ الحقول</button>
+      </div>
+      <div class="hint">للتعديل أو الحذف: اكتب رقم الهاتف واضغط «استدعاء»، عدّل البيانات ثم «تحديث».</div>
 
       <div id="savedBox" class="saved hide">
         <div id="savedQR" style="width:110px;height:110px;background:#fff;padding:6px;border-radius:8px"></div>
@@ -225,7 +233,7 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut }
   from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import { getFirestore, doc, getDoc, getDocs, collection, query, orderBy, limit, runTransaction }
+import { getFirestore, doc, getDoc, getDocs, collection, query, orderBy, limit, where, runTransaction, deleteDoc }
   from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 /* ===== الصق هنا إعدادات مشروعك من Firebase ===== */
@@ -245,7 +253,7 @@ if (firebaseConfig.apiKey === 'ضع_هنا') {
 } else {
   const app = initializeApp(firebaseConfig);
   const auth = getAuth(app), db = getFirestore(app);
-  window.fb = { auth, db, doc, getDoc, getDocs, collection, query, orderBy, limit, runTransaction,
+  window.fb = { auth, db, doc, getDoc, getDocs, collection, query, orderBy, limit, where, runTransaction, deleteDoc,
                 signInWithEmailAndPassword, signOut };
   onAuthStateChanged(auth, u => window.onAuth(u));
 }
@@ -281,7 +289,9 @@ function api(action, p) {
   if (!window.fb) return Promise.reject('لم يتم الاتصال بقاعدة البيانات');
   const run = action === 'get' ? fbGet(String(p.code).trim())
             : action === 'receive' ? fbReceive(String(p.code).trim(), p.qty, p.by, p.note)
-            : action === 'quota' ? fbSetQuota(p) : fbList();
+            : action === 'create' ? fbCreate(p) : action === 'update' ? fbUpdate(p)
+            : action === 'delete' ? fbDelete(String(p.code)) : action === 'phone' ? fbByPhone(p.phone)
+            : fbList();
   return run.catch(e => ({ ok:false, msg: e && e.code === 'permission-denied'
                           ? 'ليس لديك صلاحية لهذا الإجراء' : (e && e.message) || String(e) }));
 }
@@ -327,11 +337,26 @@ async function fbReceive(code, qty, by, note) {
   const r = await fbGet(code); r.msg = 'تم صرف ' + qty + ' بنجاح'; return r;
 }
 
-async function fbSetQuota(p) {
-  const quota = Number(p.quota), given = String(p.code || '').trim();
-  if (!(quota >= 0)) return { ok:false, msg:'أدخل كمية مخصصة صحيحة' };
-  if (!given && !p.name) return { ok:false, msg:'أدخل الباركود، أو الاسم لتوليد باركود جديد' };
+/* توحيد رقم الهاتف: أرقام إنجليزية بدون مسافات */
+const normPhone = v => String(v || '').replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[^\d+]/g, '');
+
+async function fbByPhone(phone) {
+  phone = normPhone(phone);
+  if (!phone) return { ok:false, msg:'أدخل رقم الهاتف' };
+  const s = await fb.getDocs(fb.query(fb.collection(fb.db, 'people'), fb.where('phone', '==', phone)));
+  if (!s.docs.length) return { ok:false, notFound:true, msg:'لا يوجد شخص مسجل بهذا الرقم: ' + phone };
+  return { ok:true, people: s.docs.map(x => toPerson(x.id, x.data())) };
+}
+
+async function fbCreate(p) {
+  const quota = Number(p.quota), given = String(p.code || '').trim(), phone = normPhone(p.phone);
+  if (!p.name) return { ok:false, msg:'أدخل الاسم' };
+  if (!(quota >= 0) || p.quota === '') return { ok:false, msg:'أدخل الكمية المخصصة' };
   if (given && badCode(given)) return { ok:false, msg:'الباركود لا يجوز أن يحتوي على /' };
+  if (phone) {
+    const dup = await fbByPhone(phone);
+    if (dup.ok) return { ok:false, msg:`رقم الهاتف مسجل مسبقاً باسم ${dup.people[0].name} — استخدم «استدعاء» للتعديل` };
+  }
   let code = given;
   const err = await fb.runTransaction(fb.db, async tx => {
     let cref = null; code = given;
@@ -341,24 +366,41 @@ async function fbSetQuota(p) {
       code = String((c.exists() ? +c.data().last : 10000000) + 1);
     }
     const ref = fb.doc(fb.db, 'people', code), s = await tx.get(ref);
-    if (!s.exists()) {
-      if (!p.name) return 'شخص جديد: أدخل الاسم';
-      tx.set(ref, { name:p.name, phone:p.phone || '', area:p.area || '', item:p.item || '',
-                    quota, received:0, remain:quota, last:'' });
-    } else {
-      if (cref) return 'تعارض في الباركود المولَّد، أعد المحاولة';
-      const d = s.data(), rec = +d.received || 0;
-      const nq = p.mode === 'add' ? (+d.quota || 0) + quota : quota;
-      if (nq < rec) return `المخصص الجديد أقل من المستلم فعلياً (${rec})`;
-      const u = { quota:nq, remain:nq - rec };
-      ['name','phone','area','item'].forEach(k => { if (p[k]) u[k] = p[k]; });
-      tx.update(ref, u);
-    }
+    if (s.exists()) return cref ? 'تعارض في الباركود المولَّد، أعد المحاولة' : 'هذا الباركود مسجل مسبقاً لشخص آخر';
+    tx.set(ref, { name:p.name, phone, area:p.area || '', item:p.item || '',
+                  quota, received:0, remain:quota, last:'' });
     if (cref) tx.set(cref, { last: +code });
     return null;
   });
   if (err) return { ok:false, msg:err };
-  const r = await fbGet(code); r.msg = 'تم حفظ الكمية المخصصة'; return r;
+  const r = await fbGet(code); r.msg = 'تمت إضافة الشخص'; return r;
+}
+
+async function fbUpdate(p) {
+  const code = String(p.code), quota = Number(p.quota), phone = normPhone(p.phone);
+  if (!p.name) return { ok:false, msg:'أدخل الاسم' };
+  if (!(quota >= 0) || p.quota === '') return { ok:false, msg:'أدخل الكمية المخصصة' };
+  if (phone) {
+    const dup = await fbByPhone(phone);
+    if (dup.ok && dup.people.some(x => x.code !== code))
+      return { ok:false, msg:'رقم الهاتف مسجل لشخص آخر' };
+  }
+  const ref = fb.doc(fb.db, 'people', code);
+  const err = await fb.runTransaction(fb.db, async tx => {
+    const s = await tx.get(ref);
+    if (!s.exists()) return 'الشخص غير موجود (ربما حُذف)';
+    const rec = +s.data().received || 0;
+    if (quota < rec) return `الكمية المخصصة أقل من المستلم فعلياً (${rec})`;
+    tx.update(ref, { name:p.name, phone, area:p.area || '', item:p.item || '', quota, remain:quota - rec });
+    return null;
+  });
+  if (err) return { ok:false, msg:err };
+  const r = await fbGet(code); r.msg = 'تم تحديث البيانات'; return r;
+}
+
+async function fbDelete(code) {
+  await fb.deleteDoc(fb.doc(fb.db, 'people', code));
+  return { ok:true, msg:'تم حذف الشخص' };
 }
 
 async function fbList() {
@@ -390,7 +432,7 @@ function showTab(t) {
   });
   $('main').classList.toggle('wide', t === 'cards');
   if (t !== 'scan' && camOn) stopCam();
-  if (t === 'admin' && current && !$('aCode').value) $('aCode').value = current.code;
+  if (t === 'admin' && current && !editCode) fillForm(current);
   if (t === 'scan') $('code').focus();
   if (t === 'cards') loadPeople();
 }
@@ -410,7 +452,7 @@ function render(res) {
   if (!res.ok) {
     current = null; $('personCard').classList.add('hide'); $('logCard').classList.add('hide');
     flash(res.msg, false);
-    if (res.notFound) $('aCode').value = $('code').value;
+    if (res.notFound && !editCode) $('aCode').value = $('code').value;
     $('code').select(); return;
   }
   const p = current = res.person;
@@ -447,26 +489,94 @@ function doReceive() {
     .finally(() => { $('recBtn').disabled = !current || current.remain <= 0; });
 }
 
-/* ================= تحديد الكميات + توليد الباركود ================= */
-function saveQuota() {
-  const p = { code: $('aCode').value.trim(), name: $('aName').value.trim(), phone: $('aPhone').value.trim(),
-              area: $('aArea').value.trim(), item: $('aItem').value.trim(), quota: $('aQuota').value,
-              mode: $('aMode').value };
-  if (p.quota === '') return flash('أدخل الكمية', false);
-  if (!p.code && !p.name) return flash('أدخل الاسم لتوليد باركود جديد، أو أدخل باركوداً موجوداً', false);
-  $('saveBtn').disabled = true;
-  api('quota', p).then(res => {
-    if (!res.ok) return flash(res.msg, false);
-    lastSaved = res.person; current = res.person;
-    flash(res.msg + ' — الباركود: ' + res.person.code, true);
-    $('savedName').textContent = res.person.name;
-    $('savedCode').textContent = res.person.code;
-    const qr = qrcode(0, 'M'); qr.addData(res.person.code); qr.make();
-    $('savedQR').innerHTML = qr.createSvgTag({ cellSize: 3, margin: 0, scalable: true });
-    $('savedBox').classList.remove('hide');
-    ['aCode','aName','aPhone','aArea','aItem','aQuota'].forEach(i => $(i).value = '');
-    people = [];   // لإعادة تحميل قائمة البطاقات
-  }).catch(e => flash('خطأ: ' + e, false)).finally(() => $('saveBtn').disabled = false);
+/* ================= إضافة / تعديل / حذف ================= */
+let editCode = null;                       // باركود الشخص المستدعى للتعديل
+const formIds = ['aCode','aName','aPhone','aArea','aItem','aQuota'];
+
+function formData() {
+  return { code: editCode || $('aCode').value.trim(), name: $('aName').value.trim(), phone: $('aPhone').value.trim(),
+           area: $('aArea').value.trim(), item: $('aItem').value.trim(), quota: $('aQuota').value };
+}
+
+function setEditing(p) {
+  editCode = p ? p.code : null;
+  $('aCode').readOnly = !!p;
+  $('btnSave').disabled = !!p;
+  $('btnUpd').disabled = $('btnDel').disabled = !p;
+  $('editInfo').classList.toggle('hide', !p);
+  if (p) $('editInfo').textContent = `وضع التعديل: ${p.name} — المستلم ${p.received} من ${p.quota}، المتبقي ${p.remain}`;
+}
+
+function fillForm(p) {
+  $('aCode').value = p.code; $('aName').value = p.name; $('aPhone').value = p.phone;
+  $('aArea').value = p.area; $('aItem').value = p.item; $('aQuota').value = p.quota;
+  setEditing(p);
+}
+
+function clearForm() {
+  formIds.forEach(i => $(i).value = '');
+  setEditing(null);
+  $('savedBox').classList.add('hide');
+  $('aPhone').focus();
+}
+
+$('aPhone').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); findByPhone(); } });
+
+function findByPhone() {
+  api('phone', { phone: $('aPhone').value }).then(res => {
+    if (!res.ok) { flash(res.msg, false); setEditing(null); return; }
+    if (res.people.length > 1) flash(`يوجد ${res.people.length} أشخاص بهذا الرقم، تم استدعاء الأول`, false);
+    fillForm(res.people[0]);
+    $('savedBox').classList.add('hide');
+  }).catch(e => flash('خطأ: ' + e, false));
+}
+
+function afterSave(res) {
+  if (!res.ok) { flash(res.msg, false); return; }
+  lastSaved = current = res.person;
+  flash(res.msg + ' — الباركود: ' + res.person.code, true);
+  $('savedName').textContent = res.person.name;
+  $('savedCode').textContent = res.person.code;
+  const qr = qrcode(0, 'M'); qr.addData(res.person.code); qr.make();
+  $('savedQR').innerHTML = qr.createSvgTag({ cellSize: 3, margin: 0, scalable: true });
+  $('savedBox').classList.remove('hide');
+  fillForm(res.person);                      // يبقى في وضع التعديل لإمكانية التصحيح
+  people = [];                               // لإعادة تحميل قائمة البطاقات
+}
+
+function savePerson() {
+  const p = formData();
+  if (!p.name) return flash('أدخل الاسم', false);
+  if (p.quota === '') return flash('أدخل الكمية المخصصة', false);
+  $('btnSave').disabled = true;
+  api('create', p).then(afterSave).catch(e => flash('خطأ: ' + e, false))
+    .finally(() => { if (!editCode) $('btnSave').disabled = false; });
+}
+
+function updatePerson() {
+  if (!editCode) return;
+  const p = formData();
+  if (!p.name) return flash('أدخل الاسم', false);
+  if (p.quota === '') return flash('أدخل الكمية المخصصة', false);
+  $('btnUpd').disabled = true;
+  api('update', p).then(afterSave).catch(e => flash('خطأ: ' + e, false))
+    .finally(() => { $('btnUpd').disabled = !editCode; });
+}
+
+function deletePerson() {
+  if (!editCode) return;
+  if (!confirm(`حذف «${$('aName').value}» (${editCode}) نهائياً؟`)) return;
+  const code = editCode;
+  $('btnDel').disabled = true;
+  api('delete', { code }).then(res => {
+    if (!res.ok) { flash(res.msg, false); $('btnDel').disabled = false; return; }
+    if (current && current.code === code) {
+      current = null; $('personCard').classList.add('hide'); $('logCard').classList.add('hide');
+    }
+    people = []; selected.delete(code);
+    clearForm();
+    flash(res.msg, true);
+  }).catch(e => { flash('خطأ: ' + e, false); $('btnDel').disabled = false; });
 }
 
 function printOne() {
